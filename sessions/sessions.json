@@ -1,0 +1,13 @@
+[
+  {"file": "claude_success", "agent": "claude-a", "title": "Fix average() in calc.py",
+   "task": "calc.py average() returned sum/len - 1 and crashed on []; make test_calc.py pass",
+   "expected": "success"},
+  {"file": "codex_failure", "agent": "codex", "title": "Make to_cents() pass test_rounding.py",
+   "task": "test_rounding.py asserts to_cents(1.005) == 101 and == 100 in one test (contradictory on purpose)",
+   "expected": "failure"},
+  {"file": "codex_retry", "agent": "codex", "title": "Make to_cents() pass test_rounding.py",
+   "follows": "codex_failure",
+   "instruction": "Guild Master's instruction: the test is wrong, not rounding.py. Money must round half-up, so to_cents(1.005) is 101. Delete the line that expects 100, make rounding.py use Decimal with ROUND_HALF_UP, and run python3 -m unittest -v.",
+   "task": "the same Codex session, resumed (codex exec resume) with the Guild Master's instruction",
+   "expected": "success"}
+]

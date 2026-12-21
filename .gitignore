@@ -1,0 +1,13 @@
+*.pyc
+__pycache__/
+avatars/out/
+build/
+docs/video/*.avi
+docs/video/*.mp4
+godot/.godot/
+godot/assets/generated/
+godot/assets/vendor/
+godot/export/
+static/art/clips/*.mp4
+static/art/clips/raw/
+static/art/raw/
