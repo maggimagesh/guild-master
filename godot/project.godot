@@ -38,3 +38,26 @@ environment/ssao/quality=1
 environment/ssao/half_size=true
 anti_aliasing/quality/msaa_3d=1
 textures/default_filters/anisotropic_filtering_level=0
+
+[shader_globals]
+
+diffuse_curve={
+"type": "sampler2D",
+"value": "res://addons/cel_shader/diffuse-curve.tres"
+}
+fresnel_smoothness={
+"type": "float",
+"value": 0.05
+}
+specular_smoothness={
+"type": "float",
+"value": 0.05
+}
+outline_width={
+"type": "float",
+"value": 2.0
+}
+outline_color={
+"type": "color",
+"value": Color(0, 0, 0, 1)
+}
