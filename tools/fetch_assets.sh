@@ -48,7 +48,7 @@ F=godot/assets/fonts; mkdir -p "$F"
 for f in MPLUSRounded1c-Medium.ttf MPLUSRounded1c-Bold.ttf MPLUSRounded1c-ExtraBold.ttf; do
   [ -s "$F/$f" ] || curl -sSL -o "$F/$f" "https://github.com/google/fonts/raw/main/ofl/mplusrounded1c/$f"
 done
-[ -s "$F/OFL.txt" ] || curl -sSL -o "$F/OFL.txt" "https://github.com/google/fonts/raw/main/ofl/mplusrounded1c/OFL.txt"
+grep -q "Open Font License" "$F/OFL.txt" 2>/dev/null || curl -sSL -o "$F/OFL.txt" "https://raw.githubusercontent.com/google/fonts/main/ofl/mplus1p/OFL.txt"   # the M+ family licence (mplusrounded1c/ has none)
 # Cel shader for props (eldskald/godot4-cel-shader, MIT): addons/cel_shader
 if [ ! -f godot/addons/cel_shader/cel-shader-base.gdshader ]; then
   curl -sSL -o "$TMP/cel.zip" https://codeload.github.com/eldskald/godot4-cel-shader/zip/refs/heads/main
