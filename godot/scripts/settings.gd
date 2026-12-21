@@ -24,6 +24,7 @@ var last_activity := 0.0
 var focused := true
 var capture := false          # screenshot / test runs: never throttle
 var env: Environment
+var outdoors := false        # the field: no indoor bounce light / sunbeam fog
 signal changed(text: String)
 
 

@@ -65,7 +65,7 @@ func _on_raw(result: int, code: int, _h: PackedStringArray, body: PackedByteArra
 	if not d is Dictionary: return
 	for l in d.lines:
 		text.append_text("        [color=#5c6070]quest-%d:%d %s  %s[/color]\n" % [req_qid, l.n, l.get("agent", ""), _esc(String(l.line).substr(0, 220))])
-	follow[req_qid] = int(d.next)
+	if d.lines.size(): follow[req_qid] = int(d.lines[-1].n)
 
 
 ## Load raw recordings so raw_ref "<file>:<line>" can be resolved.
@@ -79,7 +79,7 @@ func log_event(e: Dictionary) -> void:
 	var col: String = {"fail": "#ff6b6b", "failure": "#ff6b6b", "pass": "#7bdc7b", "success": "#7bdc7b", "unknown": "#9a9a9a"}.get(e.get("status"), "#e8dcc0")
 	text.append_text("[color=#8a8fa8]%7.2f[/color] [color=#c9a24d]%-8s[/color] [color=%s]%-8s %-7s[/color] %s\n" % [
 		float(e.get("t", 0)), e.get("agent", ""), col, e.get("type", ""), e.get("status", ""), _esc(e.get("summary", ""))])
-	var ref: String = e.get("raw_ref", "")
+	var ref := str(e.get("raw_ref", ""))   # live: a line number; MOCK: "<file>:<line>"
 	var parts := ref.rsplit(":", true, 1)
 	if parts.size() == 2 and raw_files.has(parts[0]):
 		var lines: PackedStringArray = raw_files[parts[0]]

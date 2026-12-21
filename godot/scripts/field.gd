@@ -12,17 +12,130 @@ var astar := AStar3D.new()
 var temp: Array[Node] = []
 
 
+static var _noise: FastNoiseLite
+var ground_mat: ShaderMaterial
+var grass_mat: ShaderMaterial
+const FOLIAGE := preload("res://shaders/foliage.gdshader")
+
+
+## Ground height (local x, z): flat in the clearing, rolling hills beyond the tree ring, mountains far away.
+static func height(x: float, z: float) -> float:
+	if _noise == null:
+		_noise = FastNoiseLite.new()
+		_noise.seed = 7
+		_noise.frequency = 0.02
+		_noise.fractal_octaves = 4
+	var d := Vector2(x, z - MONSTER.z).length()
+	var hills := (_noise.get_noise_2d(x, z) * 0.5 + 0.5) * 7.0 * smoothstep(12.0, 30.0, d)
+	var peaks := pow(_noise.get_noise_2d(x * 0.35 + 300.0, z * 0.35) * 0.5 + 0.5, 1.6) * 75.0 * smoothstep(70.0, 150.0, d)
+	return hills + peaks
+
+
 func _init() -> void:
 	name = "Field"
-	var g := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(400, 400)
-	g.mesh = pm
-	var m := Toon.material(Color(1, 1, 1), grass(), false, Color(0, 0, 0, 0))
-	m.set_shader_parameter("uv_scale", Vector2(90, 90))
-	g.material_override = m
-	add_child(g)
+	ground_mat = ShaderMaterial.new()
+	ground_mat.shader = preload("res://shaders/terrain.gdshader")
+	add_child(_terrain(0.0, 60.0, 1.0))      # near ground, fine grid
+	add_child(_terrain(55.0, 320.0, 8.0))    # hills to the mountains, coarse
+	grass_mat = ShaderMaterial.new()
+	grass_mat.shader = preload("res://shaders/grass.gdshader")
+	_blades()
 	_nature()
+
+
+func _ready() -> void:
+	ground_mat.set_shader_parameter("arena", to_global(MONSTER))
+
+
+## A square-ring grid of the height field from r0 to r1 (local metres), cell size `step`.
+func _terrain(r0: float, r1: float, step: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := int(ceil(r1 * 2.0 / step))
+	var c := Vector3(0, 0, MONSTER.z)
+	for i in n:
+		for j in n:
+			var x0 := -r1 + i * step
+			var z0 := -r1 + j * step
+			if maxf(absf(x0 + step * 0.5), absf(z0 + step * 0.5)) < r0: continue
+			var q := [Vector2(x0, z0), Vector2(x0 + step, z0), Vector2(x0 + step, z0 + step), Vector2(x0, z0 + step)]
+			for k in [0, 1, 2, 0, 2, 3]:
+				var p: Vector2 = q[k]
+				st.add_vertex(Vector3(p.x + c.x, height(p.x + c.x, p.y + c.z), p.y + c.z))
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = ground_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if r0 > 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
+
+
+## Grass: ~45k blades in clumps over the clearing and the hills around it (one GPU MultiMesh, no shadows cast),
+## shorter in the fighting lane so feet stay readable, none on the trodden dirt circle.
+func _blades() -> void:
+	var st := SurfaceTool.new()   # one tapered, slightly curved blade, 1 m tall (scaled per instance)
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 4
+	for i in seg:
+		var y0 := float(i) / seg
+		var y1 := float(i + 1) / seg
+		var w0 := 0.045 * (1.0 - y0)
+		var w1 := 0.045 * (1.0 - y1)
+		var v := [Vector3(-w0, y0, y0 * y0 * 0.15), Vector3(w0, y0, y0 * y0 * 0.15), Vector3(w1, y1, y1 * y1 * 0.15), Vector3(-w1, y1, y1 * y1 * 0.15)]
+		var uv := [Vector2(0, y0), Vector2(1, y0), Vector2(1, y1), Vector2(0, y1)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_uv(uv[k])
+			st.add_vertex(v[k])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = st.commit()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var xf: Array[Transform3D] = []
+	while xf.size() < 45000:
+		var cx := rng.randf_range(-24, 24)
+		var cz := rng.randf_range(-26, 14)
+		var d := Vector2(cx, cz - MONSTER.z).length()
+		if d < 2.3 or d > 26.0: continue
+		var tall := smoothstep(4.0, 9.0, d)
+		for b in 9:
+			var p := Vector3(cx + rng.randf_range(-0.35, 0.35), 0, cz + rng.randf_range(-0.35, 0.35))
+			p.y = height(p.x, p.z)
+			var h := rng.randf_range(0.16, 0.3) * (1.0 + tall * 0.9)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
+			xf.append(Transform3D(basis.scaled(Vector3(rng.randf_range(0.8, 1.3), h, 1.0)), p))
+	mm.instance_count = xf.size()
+	for i in xf.size(): mm.set_instance_transform(i, xf[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = grass_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-30, -2, -32), Vector3(60, 12, 50))
+	add_child(mmi)
+
+
+## Characters and the monster push the grass aside (group "grass_actor").
+func _process(_dt: float) -> void:
+	if not visible: return
+	var a := PackedVector4Array()
+	a.resize(6)
+	var i := 0
+	for n: Node3D in get_tree().get_nodes_in_group("grass_actor"):
+		if i >= 6: break
+		if n.is_visible_in_tree():
+			var p := n.global_position
+			a[i] = Vector4(p.x, p.y, p.z, 1.1 if n is Monster else 0.45)
+			i += 1
+	grass_mat.set_shader_parameter("actors", a)
+
+
+## Leaves and petals: the prop's own texture on the wind-swayed foliage shader.
+func _foliage(src: BaseMaterial3D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = FOLIAGE
+	m.set_shader_parameter("albedo_tex", src.albedo_texture)
+	m.set_shader_parameter("tint", src.albedo_color)
+	return m
 
 
 func build_graph() -> void:
@@ -52,17 +165,16 @@ func station(id: String, kind: String) -> Array:
 func _nature() -> void:
 	var dir := NATURE + "glTF/"
 	if not DirAccess.dir_exists_absolute(dir): return
-	_grass(dir)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var files := Array(DirAccess.get_files_at(dir)).filter(func(f): return f.ends_with(".gltf"))
 	var pick := func(prefixes: Array) -> Array: return files.filter(func(f): return prefixes.any(func(p): return f.begins_with(p)))
 	var trees: Array = pick.call(["CommonTree", "Pine", "Birch", "Tree"])
 	var small: Array = pick.call(["Bush", "Rock_Medium", "Flower", "Grass", "Plant_1.", "Plant_7.", "Fern", "Mushroom", "Clover"])
-	for i in 26:   # a ring of trees around the clearing
+	for i in 64:   # a ring of trees around the clearing, thinning into forest on the hills
 		if trees.is_empty(): break
-		var a := i * TAU / 26.0 + rng.randf_range(-0.08, 0.08)
-		var r := rng.randf_range(10.0, 17.0)
+		var a := i * TAU / 26.0 + rng.randf_range(-0.12, 0.12)
+		var r := rng.randf_range(10.0, 17.0) if i < 26 else rng.randf_range(18.0, 45.0)
 		_place(dir + trees[rng.randi() % trees.size()], Vector3(cos(a) * r, 0, sin(a) * r - 3.0), rng.randf() * TAU, rng.randf_range(0.9, 1.4))
 	for i in 70:
 		if small.is_empty(): break

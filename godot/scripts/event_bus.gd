@@ -10,6 +10,7 @@ signal quest(q: Dictionary)
 signal message(m: Dictionary)
 signal permission(p: Dictionary)   # a risky command waiting for the Guild Master (tools/guild_gate.py)
 signal connection(state: String)   # "connected" | "disconnected" | "mock"
+signal turn(quest_id: int, agent: String)   # whose turn it is (typing indicator)
 
 const SCOUT := ["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "NotebookRead"]
 const ATTACK := ["Edit", "Write", "MultiEdit", "NotebookEdit"]
@@ -105,7 +106,7 @@ func _live(d: Dictionary) -> void:
 	match d.get("kind"):
 		"event":   # already normalized by the backend (adapters.py)
 			have_events = true
-			event.emit(d)
+			event.emit(d.get("event", d))
 		"activity" when not have_events:
 			var tool: String = d.get("tool", "")
 			var type := "thinking" if tool == "think" else "scout" if tool in SCOUT else "attack" if tool in ATTACK \
@@ -122,3 +123,5 @@ func _live(d: Dictionary) -> void:
 			permission.emit(d)
 		"quest":
 			quest.emit(d.get("quest", {}))
+		"turn":
+			turn.emit(int(d.get("quest_id", 0)), String(d.get("agent", "")))

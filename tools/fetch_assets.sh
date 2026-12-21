@@ -43,7 +43,21 @@ for m in avatarsample_e avatarsample_f avatarsample_g hairsample_female hairsamp
   unzip -q -o -j "$V/vroid/$m.zip" '*.vrm' -d "$V/vroid"
 done
 touch "$V/vroid/.gdignore"   # Godot imports the prepared copies (tools/prep_vrm.py), not the raw .vrm files
-for z in "$V"/quaternius_*.zip; do d="${z%.zip}"; [ -d "$d" ] || { mkdir -p "$d" && unzip -q -o "$z" -d "$d"; }; done
+# UI font: M PLUS Rounded 1c (SIL OFL 1.1), from Google Fonts' repository
+F=godot/assets/fonts; mkdir -p "$F"
+for f in MPLUSRounded1c-Medium.ttf MPLUSRounded1c-Bold.ttf MPLUSRounded1c-ExtraBold.ttf; do
+  [ -s "$F/$f" ] || curl -sSL -o "$F/$f" "https://github.com/google/fonts/raw/main/ofl/mplusrounded1c/$f"
+done
+[ -s "$F/OFL.txt" ] || curl -sSL -o "$F/OFL.txt" "https://github.com/google/fonts/raw/main/ofl/mplusrounded1c/OFL.txt"
+# Cel shader for props (eldskald/godot4-cel-shader, MIT): addons/cel_shader
+if [ ! -f godot/addons/cel_shader/cel-shader-base.gdshader ]; then
+  curl -sSL -o "$TMP/cel.zip" https://codeload.github.com/eldskald/godot4-cel-shader/zip/refs/heads/main
+  unzip -q -o "$TMP/cel.zip" -d "$TMP/cel" && mkdir -p godot/addons
+  src=$(dirname "$(find "$TMP/cel" -name 'cel-shader-base.gdshader' | head -1)")
+  rm -rf godot/addons/cel_shader && cp -r "$src" godot/addons/cel_shader
+  cp "$(find "$TMP/cel" -maxdepth 2 -iname 'LICENSE*' | head -1)" godot/addons/cel_shader/LICENSE 2>/dev/null || true
+fi
+for z in "$V"/quaternius_*.zip; do d="${z%.zip}"; [ -n "$(ls -A "$d" 2>/dev/null)" ] || { mkdir -p "$d" && unzip -q -o "$z" -d "$d"; }; done
 # Godot must not import the duplicate FBX/OBJ/Unity exports (extracted dirs can be read-only)
 find "$V" -type d \( -name "FBX*" -o -name "OBJ" -o -name "Unity" \) -exec chmod u+w {} \; -exec touch {}/.gdignore \;
 rm -rf "$TMP"

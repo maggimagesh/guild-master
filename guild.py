@@ -258,8 +258,9 @@ def cli_command(agent, quest, prompt, sid):
 
 
 def fake_reply(agent, quest, n):
-    """Canned replies for GUILD_FAKE=1: a few events, a question to the master if the title says 'ask', then done."""
-    time.sleep(0.6)
+    """Canned replies for GUILD_FAKE=1: a few events, then done. Title words demo the gates: 'ask' (a question to
+    the master), 'fail' (the first turn fails until the master advises), 'risky' (a command waits for permission)."""
+    time.sleep(float(os.environ.get("GUILD_FAKE_DELAY", "0.6")))   # demos: slow it down to watch the scene
     ad = ClaudeAdapter(agent)
     asked = q("SELECT 1 FROM messages WHERE quest_id=? AND sender='master' AND body NOT LIKE 'New quest:%'", quest["id"])
     for o in ({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "r", "name": "Read",
@@ -269,7 +270,14 @@ def fake_reply(agent, quest, n):
         for e in ad.feed(time.time(), ref, o):
             emit("event", event={**e, "quest_id": quest["id"]})
     nxt = [p for p in quest["party"] if p != agent][0]
-    if "ask" in quest["title"].lower() and not asked:
+    title = quest["title"].lower()
+    if "fail" in title and n == 0 and not asked:   # demo the infirmary: the first turn dies until the master advises
+        return "Tests still failing: 3 failed, 5 passed (test_session.py::test_refresh)", False
+    if "risky" in title and n == 0 and agent == quest["party"][0]:   # demo the permission gate, as guild_gate.py would
+        pid = ask_permission(quest["id"], agent, "rm -rf build/")
+        while not q("SELECT 1 FROM permissions WHERE id=? AND decision!=''", pid):
+            time.sleep(0.3)
+    if "ask" in title and not asked:
         return f"Master, one thing first.\nto: master\nintent: question\nbody: Should the session refresh on every request or only on login?", True
     intent = "done" if n >= 1 else "propose"
     return f"Leave it to me!\nprogress: {min(n + 1, 2)}/2\nto: {nxt}\nintent: {intent}\nbody: ({AGENTS[agent]['name']}) turn {n + 1} on '{quest['title']}'.", True

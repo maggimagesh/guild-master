@@ -213,6 +213,24 @@ static func table(root: Node3D, pos: Vector3) -> void:
 	box(root, pos + Vector3(0, 0.38, 0), Vector3(0.25, 0.76, 0.25), wood)
 
 
+## Warm plaster with soft painted mottling (not a flat colour).
+static func plaster_tex() -> NoiseTexture2D:
+	var base := Color(0.93, 0.87, 0.78)
+	var t := NoiseTexture2D.new()
+	t.seamless = true
+	t.width = 256
+	t.height = 256
+	var n := FastNoiseLite.new()
+	n.frequency = 0.02
+	n.fractal_octaves = 3
+	t.noise = n
+	var g := Gradient.new()
+	g.colors = PackedColorArray([base * Color(0.9, 0.86, 0.82), base, base * Color(1.03, 1.02, 1.0)])
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	t.color_ramp = g
+	return t
+
+
 static func planks() -> ImageTexture:
 	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()

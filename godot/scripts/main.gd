@@ -11,10 +11,14 @@ var raw: RawLog
 var party: Party
 var director: Director
 var settings: Settings
+var api: Api
+var overlay: Control       # 2D layer over the game: HUD, bubbles, decision panels, toolbar (app.gd)
 var mock := false
 var shots: Array = []    # [[name, seconds, open_rawlog]]
 var acts: Array = []     # [[action, seconds, text]]: press a UI button at a time (tests the real request path)
 var clock := 0.0
+var capture_done_at := -1.0
+signal act(name: String, text: String)   # --act steps the app shell handles (form, board, chat)
 
 
 func _ready() -> void:
@@ -38,11 +42,20 @@ func _ready() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Grade.environment(self)
 	cam = Camera3D.new()
-	cam.fov = 40
+	cam.keep_aspect = Camera3D.KEEP_WIDTH   # the game is 3/4 of the window (or all of it): keep the designed width
+	cam.fov = 66                            # = 40° vertical at 16:9
 	add_child(cam)
 	party = Party.new()
 	add_child(party)
-	director = Director.new(party, cam)
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	overlay = Control.new()
+	overlay.theme = GuildTheme.get_theme()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(overlay)
+	director = Director.new(party, cam, overlay)
 	add_child(director)
 	if Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--cam=")):
 		director.cam_locked = true
@@ -62,6 +75,8 @@ func _ready() -> void:
 	add_child(raw)
 	bus.event.connect(_on_event)
 	bus.quest.connect(director.on_quest)
+	bus.message.connect(director.on_message)
+	bus.permission.connect(director.on_permission)
 	party.acted.connect(func(e, did): if did != "": raw.note("%s %s" % [Party.CAST[e.agent].name, did]))
 	director.said.connect(raw.note)
 	bus.connection.connect(func(st): raw.note("connection: " + st))
@@ -88,9 +103,12 @@ func _ready() -> void:
 	else:
 		var h := OS.get_environment("GUILD_HOST") if OS.get_environment("GUILD_HOST") else "127.0.0.1"
 		var pt := int(OS.get_environment("GUILD_PORT")) if OS.get_environment("GUILD_PORT") else 7420
+		api = Api.new(h, pt)
+		add_child(api)
+		director.set_live(api)
 		bus.start_live(h, pt)
 		raw.start_live(h, pt)
-		director.fetch_board(h, pt)
+		director.fetch_board()
 
 
 ## Fidelity test: every quest outcome the scene shows must equal the recorded run's real outcome
@@ -184,6 +202,10 @@ func _process(dt: float) -> void:
 			"instruct": ui.instruction.emit(ac[2], "all")
 			"approve": ui.approved.emit()
 			"reject": ui.rejected.emit(ac[2])
+			"allow": ui.permitted.emit(true)
+			"post": api.post("/api/quests", {"title": ac[2], "body": "Scripted test quest.", "party": ["claude-a", "claude-b"],
+				"repo": OS.get_environment("GUILD_REPO")})
+			_: act.emit(ac[0], ac[2])
 		raw.note("test action: " + ac[0])
 	var t := Clock.t
 	for l: OmniLight3D in get_tree().get_nodes_in_group("torches"):
@@ -194,7 +216,10 @@ func _process(dt: float) -> void:
 		if clock >= sh[1]:
 			var dir := ProjectSettings.globalize_path("res://").path_join("../docs/screens")
 			DirAccess.make_dir_recursive_absolute(dir)
-			get_viewport().get_texture().get_image().save_png(dir.path_join(sh[0] + ".png"))
+			get_tree().root.get_texture().get_image().save_png(dir.path_join(sh[0] + ".png"))   # whole window: game + chat
 			shots.pop_front()
 			if raw.open and (shots.is_empty() or not shots[0][2]): raw.toggle()
-			if shots.is_empty(): get_tree().quit()
+			if shots.is_empty() and acts.is_empty(): get_tree().quit()
+	elif acts.is_empty() and capture_done_at < 0.0 and "--shots" in " ".join(OS.get_cmdline_user_args()):
+		capture_done_at = clock   # last scripted action ran after the last shot: give its request a moment
+	if capture_done_at >= 0.0 and clock > capture_done_at + 3.0: get_tree().quit()

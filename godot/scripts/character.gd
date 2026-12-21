@@ -1,12 +1,12 @@
 class_name GuildCharacter extends Node3D
-## One party member: a Quaternius base body + rigged hair/outfit parts on the same 65-bone skeleton,
-## toon-shaded, animated by the Universal Animation Library clips.
+## One party member: a free VRoid anime model (tools/prep_vrm.py) on Godot's humanoid skeleton, anime-shaded
+## (Toon.anime), animated by the Universal Animation Library clips retargeted to the same skeleton.
 
-const UBC := "res://assets/vendor/quaternius_universal_base_characters/Universal Base Characters[Standard]/"
+const VRM := "res://assets/generated/vrm/"
 const UAL := "res://assets/vendor/quaternius_universal_animation_library/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb"
 const LOOPS := ["Idle", "Idle_Talking", "Idle_Torch", "Walk", "Walk_Formal", "Jog_Fwd", "Sprint", "Dance", "Crouch_Idle",
 	"Crouch_Fwd", "Sitting_Idle", "Sitting_Talking", "Spell_Simple_Idle", "Sword_Idle", "Push", "Driving", "Swim_Idle", "Swim_Fwd"]
-const WALK_SPEED := 0.975   # m/s: the Walk clip's own root motion (measured from UAL1_Standard_RM), so feet never slide
+const WALK_SPEED := 0.975   # m/s: the Walk clip's own root motion, so feet never slide
 const JOG_SPEED := 5.357    # m/s of Jog_Fwd's root motion; played at JOG_RATE so speed and stride stay matched
 const JOG_RATE := 0.6
 const HERO_SCALE := 1.1     # VRoid bodies are ~1.5 m; heroic anime proportions read better at ~1.65 m
@@ -17,7 +17,7 @@ const STATES := {
 	"channel": ["Spell_Simple_Enter", "channeling"], "channeling": ["Spell_Simple_Idle", null],
 	"cast": ["Spell_Simple_Shoot", "idle"], "hurt": ["Hit_Chest", "idle"], "celebrate": ["Dance", null],
 	"down": ["Death01", ""], "kneel": ["Fixing_Kneeling", "kneel"], "sit": ["Sitting_Idle", null],
-	"sleep": ["Sitting_Idle", null],
+	"sleep": ["Sitting_Idle", null], "wave": ["Interact", "idle"],
 }
 static var _library: AnimationLibrary
 
@@ -30,8 +30,14 @@ var face_to := NAN
 var speed := WALK_SPEED
 
 var id: String
+var display_name: String
 var skeleton: Skeleton3D
 var anim: AnimationPlayer
+var face: MeshInstance3D       # the mesh carrying the face blend shapes (blink, joy, sorrow, mouth)
+var face_keys := {}            # expression -> [blend shape indices] from the VRM sidecar
+var _blink_at := 2.0
+var _mouth := 0.0              # > 0 while a real message is on screen: the mouth moves
+var mood := ""                 # "joy" | "sorrow" | ""
 
 
 static func library() -> AnimationLibrary:
@@ -45,25 +51,22 @@ static func library() -> AnimationLibrary:
 	return _library
 
 
-## spec: {id, body: "Female"|"Male", parts: [res paths of rigged gltf parts], tints: {material/mesh substring: Color}, rim: Color}
+## spec: {id, name, model: VRoid sample name, looks: {material substring: recolour}, rim: Color, extras: [...]}
 func _init(spec: Dictionary) -> void:
 	id = spec.id
 	name = spec.id
-	var body: Node3D = load(UBC + "Base Characters/Godot - UE/Superhero_%s_FullBody.gltf" % spec.body).instantiate()
+	display_name = spec.get("name", spec.id)
+	var body: Node3D = load(VRM + spec.model + ".glb").instantiate()
+	body.scale = Vector3.ONE * HERO_SCALE
 	add_child(body)
-	skeleton = body.find_child("Skeleton3D", true, false)
-	var skin_mesh: MeshInstance3D = null   # the base body = the largest mesh before any part is attached
-	for mi: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", false, false):
-		if skin_mesh == null or mi.mesh.get_faces().size() > skin_mesh.mesh.get_faces().size(): skin_mesh = mi
-	for path in spec.get("parts", []):
-		attach(path)
-	if spec.get("parts", []).size() > 1:   # dressed: the outfit replaces everything below the neck
-		strip(skin_mesh, ["head", "neck_01", "neck_02"])
-	var skins := {}
-	for k in spec.get("skin", {}):
-		var t := Toon.skin(spec.skin[k])
-		if t: skins[k] = t
-	Toon.apply(self, spec.get("tints", {}), ["Eye"], spec.get("rim", Color(1, 0.9, 0.8, 0.35)), spec.get("flat", {}), skins)
+	skeleton = body.find_children("*", "Skeleton3D", true, false)[0]
+	var side: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(VRM + spec.model + ".json"))
+	Toon.anime(body, side.get("shade", {}), spec.get("looks", {}), spec.get("rim", Color(1, 0.97, 0.92, 0.35)))
+	face_keys = side.get("face", {})
+	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh and mi.mesh.get_blend_shape_count() > 20 and (face == null or mi.mesh.get_blend_shape_count() > face.mesh.get_blend_shape_count()):
+			face = mi
+	_springs(side.get("springs", []))
 	for x in spec.get("extras", []): _extra(x)
 	anim = AnimationPlayer.new()
 	body.add_child(anim)
@@ -71,6 +74,36 @@ func _init(spec: Dictionary) -> void:
 	anim.add_animation_library("", library())
 	anim.animation_finished.connect(_on_clip_end)
 	set_state("idle", 0.0)
+
+
+## Hair, skirt and sleeve chains from the VRM's own spring-bone settings, on Godot's SpringBoneSimulator3D.
+func _springs(chains: Array) -> void:
+	if chains.is_empty() or not ClassDB.class_exists("SpringBoneSimulator3D"): return
+	var sim = ClassDB.instantiate("SpringBoneSimulator3D")
+	skeleton.add_child(sim)
+	sim.setting_count = chains.size()
+	for i in chains.size():
+		var c: Dictionary = chains[i]
+		var r := skeleton.find_bone(c.root)
+		var e := skeleton.find_bone(c.end)
+		if r < 0 or e < 0: continue
+		sim.set_root_bone(i, r)
+		sim.set_end_bone(i, e)
+		sim.set_stiffness(i, clampf(float(c.stiffness) * 2.0, 0.4, 4.0))
+		sim.set_drag(i, clampf(float(c.drag), 0.1, 0.9))
+		sim.set_gravity(i, clampf(float(c.gravity), 0.0, 1.0))
+		sim.set_radius(i, clampf(float(c.radius), 0.01, 0.08))
+
+
+func _face(key: String, w: float) -> void:
+	if face == null: return
+	for i in face_keys.get(key, []):
+		if int(i) < face.mesh.get_blend_shape_count(): face.set_blend_shape_value(int(i), w)
+
+
+## The mouth moves while a real message is shown (seconds).
+func speak(secs: float) -> void:
+	_mouth = secs
 
 
 ## Put a prop (weapon, book) in a hand: follows the bone, toon-shaded like the body.
@@ -166,55 +199,12 @@ func _extra(x: Array) -> void:
 			sway.add_child(m)
 
 
-## Move every mesh of a separately-rigged part onto this character's skeleton (same bone names and order).
-func attach(path: String) -> void:
-	var part: Node = load(path).instantiate()
-	for mi: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
-		mi.owner = null
-		mi.get_parent().remove_child(mi)
-		skeleton.add_child(mi)
-		mi.skeleton = NodePath("..")
-	part.free()
-
-
-## Keep only the triangles of a skinned mesh whose vertices are mostly weighted to `keep` bones (no clipping
-## through clothes, nothing hidden by shader tricks).
-func strip(mi: MeshInstance3D, keep: Array) -> void:
-	var src := mi.mesh as ArrayMesh
-	var skin := mi.skin
-	var keep_bind := {}
-	for b in skin.get_bind_count():
-		var bname := String(skin.get_bind_name(b)) if skin.get_bind_name(b) != &"" else skeleton.get_bone_name(skin.get_bind_bone(b))
-		if bname.to_lower() in keep: keep_bind[b] = true
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		var arr := src.surface_get_arrays(si)
-		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-		var per := bones.size() / (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-		var kept := PackedInt32Array()
-		for t in range(0, idx.size(), 3):
-			var ok := true
-			for k in 3:
-				var v := idx[t + k]
-				var w := 0.0
-				for j in per:
-					if keep_bind.has(bones[v * per + j]): w += weights[v * per + j]
-				if w < 0.5: ok = false
-			if ok: kept.append_array([idx[t], idx[t + 1], idx[t + 2]])
-		arr[Mesh.ARRAY_INDEX] = kept
-		for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]: arr[c] = null
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0)
-		out.surface_set_material(si, src.surface_get_material(si))
-	mi.mesh = out
-
-
 ## Enter a state of the machine. Walking is driven by walk_to(); other states play in place.
 func set_state(s: String, blend := 0.25) -> void:
 	if not STATES.has(s): s = "idle"
 	state = s
 	anim.play(STATES[s][0], blend, 1.0)
+	mood = "joy" if s == "celebrate" else "sorrow" if s in ["hurt", "down"] else ""
 
 
 func _on_clip_end(_clip: StringName) -> void:
@@ -235,6 +225,16 @@ func walk_to(points: PackedVector3Array, then := "idle", facing := NAN, hurry :=
 
 
 func _process(dt: float) -> void:
+	_blink_at -= dt
+	var blink := 0.0
+	if _blink_at < 0.12: blink = 1.0 - absf(_blink_at - 0.06) / 0.06
+	if _blink_at < 0.0: _blink_at = randf_range(2.0, 5.0)
+	_face("blink", clampf(blink, 0.0, 1.0) if mood != "joy" else 0.0)
+	_face("joy", 0.9 if mood == "joy" else 0.0)
+	_face("sorrow", 0.8 if mood == "sorrow" else 0.0)
+	if _mouth > 0.0:
+		_mouth -= dt
+		_face("a", 0.5 + 0.5 * sin(Clock.t * 22.0) if _mouth > 0.0 else 0.0)
 	if path.size():
 		var to := path[0] - position
 		to.y = 0
