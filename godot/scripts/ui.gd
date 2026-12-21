@@ -17,6 +17,7 @@ var status: Label
 var toast_panel: PanelContainer
 var toast_label: Label
 var banner: PanelContainer
+var gate := ""   # which decision panel is open: question | permission | approval | report (tests wait for it)
 
 
 func _ready() -> void:
@@ -150,6 +151,7 @@ func failure_report(sections: Array, party: Array, live: bool) -> void:
 	_buttons([["Leave it failed", func(): dismissed.emit(), true],
 		["Send & retry", func(): if _text() != "": instruction.emit(_text(), to), live, GuildTheme.GOLD]])
 	if not live: status.text = "Replaying recorded sessions: buttons that would reach an agent are disabled."
+	gate = "report"
 
 
 ## MOCK: show the instruction that was really sent in the recording, typed out.
@@ -168,6 +170,7 @@ func question_gate(asker: String, question: String, to: String) -> void:
 	_section(asker + " asks", question)
 	_input_box("Your answer…")
 	_buttons([["Answer", func(): if _text() != "": answered.emit(_text(), to), true, Color(0.72, 0.6, 1.0)]])
+	gate = "question"
 
 
 func permission_gate(asker: String, command: String) -> void:
@@ -175,6 +178,7 @@ func permission_gate(asker: String, command: String) -> void:
 	_section(asker + " wants to run", command, true)
 	_section("Why you are asked", "It matches the risky-command list (delete, force-push, hard reset, drop…). It will not run unless you allow it; no answer in 10 minutes = denied.")
 	_buttons([["Deny", func(): permitted.emit(false), true], ["Allow", func(): permitted.emit(true), true, GuildTheme.DANGER]])
+	gate = "permission"
 
 
 func approval_gate(summary: String, diffstat: String, undoable := true) -> void:
@@ -184,6 +188,7 @@ func approval_gate(summary: String, diffstat: String, undoable := true) -> void:
 	if not undoable: _section("Note", "No snapshot of the folder was taken (too large, or demo mode): Reject cannot undo the changes.")
 	_input_box("If you reject: what is still wrong? (empty = undo every change)")
 	_buttons([["Reject", func(): rejected.emit(_text()), true], ["Approve", func(): approved.emit(), true, GuildTheme.OK]])
+	gate = "approval"
 
 
 func set_status(text: String) -> void:
@@ -195,6 +200,7 @@ func is_open() -> bool:
 
 
 func close() -> void:
+	gate = ""
 	if panel: panel.queue_free()
 	panel = null
 	input = null

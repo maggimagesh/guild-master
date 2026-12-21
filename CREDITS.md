@@ -14,7 +14,7 @@ not committed; `tools/fetch_assets.sh` downloads them again from the sources bel
 | Fantasy Props MegaKit [Standard], by Quaternius | https://quaternius.itch.io/fantasy-props-megakit | CC0 1.0 | hall, field and hospital props |
 | Medieval Village MegaKit [Standard], by Quaternius | https://quaternius.itch.io/medieval-village-megakit | CC0 1.0 | architecture |
 | Stylized Nature MegaKit [Standard], by Quaternius | https://quaternius.itch.io/stylized-nature-megakit | CC0 1.0 | field: trees, rocks, flowers |
-| M PLUS Rounded 1c (Medium, Bold), by Coji Morishita / M+ Fonts Project | https://github.com/google/fonts/tree/main/ofl/mplusrounded1c | SIL OFL 1.1 (`godot/assets/fonts/OFL.txt`) | the one UI font |
+| M PLUS Rounded 1c (Medium, Bold, ExtraBold), by Coji Morishita / M+ Fonts Project | https://github.com/google/fonts/tree/main/ofl/mplusrounded1c | SIL OFL 1.1 (`godot/assets/fonts/OFL.txt`) | the one UI font |
 | RPG Audio, by Kenney | https://kenney.nl/assets/rpg-audio | CC0 1.0 | sword draw, book pages, door, coins, footsteps |
 | Impact Sounds, by Kenney | https://kenney.nl/assets/impact-sounds | CC0 1.0 | spell bells, failure thuds, grass/wood footsteps |
 | UI Audio, by Kenney | https://kenney.nl/assets/ui-audio | CC0 1.0 | clicks, alert |
@@ -27,31 +27,7 @@ in `godot/shaders/`, the generated terrain and grass in `field.gd`.
 Studied for architecture only (no code copied): Pixel Agents (https://github.com/pixel-agents-hq/pixel-agents, MIT),
 Clawffice (https://github.com/Shanejoel95/clawffice, MIT).
 
-## Browser UI (static/)
+## Voices
 
-Characters are built with [MPFB2](https://static.makehumancommunity.org/mpfb.html) (GPL-3.0) from MakeHuman community
-assets. Full table: `avatars/CREDITS.md`.
-
-| Asset | Author | Licence |
-|---|---|---|
-| makehuman_system_assets | MakeHuman team | CC0 |
-| culturalibre heroine suit / boots / gloves | culturalibre | CC0 |
-| rehmanpolanski viking tunic / pants / boots | rehmanpolanski | CC0 |
-| maciekg_wizard_robe | maciekg | CC BY 4.0 |
-| elvs_basic_felt_elf_shoes | Elvaerwyn | CC BY 4.0 |
-
-## Audio and voices
-
-- Music and sound effects in the browser UI are generated in code by `static/audio.js`, with no third-party audio.
-- Voices (optional, `tools/setup_voices.sh`): [Piper](https://github.com/rhasspy/piper) TTS (MIT) with voices from
-  [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices):
-  - en_US-norman (public domain)
-  - en_GB-alba (CC BY 4.0, alba dataset)
-  - en_US-ljspeech (public domain)
-  - en_US-kristin (public domain)
-
-## Video tools
-
-- Wan 2.2 (Apache-2.0), run through Hugging Face ZeroGPU.
-- Real-ESRGAN (BSD-3-Clause) for upscaling.
-- RIFE (MIT) for frame interpolation.
+Spoken lines use the operating system's own text-to-speech through Godot's `DisplayServer.tts_speak`
+(speech-dispatcher on Linux, SAPI on Windows, AVSpeech on macOS). Nothing is downloaded or bundled.

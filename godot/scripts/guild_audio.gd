@@ -70,4 +70,5 @@ func sfx(name: String, vol := -6.0, pitch_jitter := 0.06) -> void:
 
 func toggle_mute() -> void:
 	muted = not muted
+	if muted: DisplayServer.tts_stop()
 	music[0].volume_db = -80.0 if muted else -14.0

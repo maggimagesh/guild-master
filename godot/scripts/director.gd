@@ -275,6 +275,7 @@ func on_message(m: Dictionary) -> void:
 		var head: String = ("→ " + GuildTheme.NAMES.get(to, to) + ": ") if party.members.has(to) else ""
 		bubbles.say(party.members[s], s, head + String(m.get("body", "")), kind, 6.0)
 		party.members[s].speak(3.5)
+		_voice(s, String(m.get("body", "")))
 		last_chat[s] = m.get("body", "")
 		if to == "master" or m.get("intent") == "question": last_to_master = "%s|%s" % [s, m.get("body", "")]
 	elif s == "master" and phase in ["hall", "telepathy"] and not String(m.get("body", "")).begins_with("New quest"):
@@ -628,6 +629,31 @@ func halt() -> void:
 
 
 # ------------------------------------------------------------------ helpers
+## Read a real message aloud with the system's text-to-speech: one voice, a pitch per character. M mutes it with
+## the music; GUILD_VOICES=0 turns it off; capture and test runs never speak.
+const VOICE := {"claude-a": ["+Annie", "+female2"], "claude-b": ["+Alicia", "+female3"], "codex": ["+Belinda", "+female4"],
+	"master": ["+Edward", "+male1", ""]}   # espeak variants via speech-dispatcher; any English voice as fallback
+const PITCH := {"claude-a": 1.1, "claude-b": 1.25, "codex": 1.35, "master": 0.85}
+var _voices := {}
+func _voice(who: String, text: String) -> void:
+	if audio.muted or OS.get_environment("GUILD_VOICES") == "0" or DisplayServer.get_name() == "headless": return
+	if not live or "--shots" in " ".join(OS.get_cmdline_user_args()): return
+	if _voices.is_empty():
+		var en: Array = Array(DisplayServer.tts_get_voices_for_language("en"))
+		if en.is_empty(): return
+		var gb := en.filter(func(v): return String(v).begins_with("English (Great Britain)"))
+		var pool: Array = gb if gb.size() else en
+		for id in VOICE:
+			_voices[id] = pool[0]
+			for suffix in VOICE[id]:
+				var hit := pool.filter(func(v): return suffix != "" and String(v).ends_with(suffix))
+				if hit.size():
+					_voices[id] = hit[0]
+					break
+	DisplayServer.tts_speak(text.substr(0, 280), _voices.get(who, _voices.values()[0]), 70, PITCH.get(who, 1.0), 1.05)
+
+
+
 func _fade(out: bool) -> void:
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0 if out else 0.0, 0.45)

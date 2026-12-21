@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-21 — Rebuild after data loss
+The project folder was lost. It was rebuilt from recovered sources, and the following parts were rewritten.
+- **Backend:** `guild.py` and `adapters.py`. Git is no longer required: the folder is snapshotted, and Reject
+  with no note restores it.
+- **Window:** a 3:1 layout, with the game on the left and the Party Chat on the right. V hides the chat.
+- **UI:** one theme for everything (dark glass, gold trim, M PLUS Rounded):
+  - a quest card;
+  - the toolbar and key hints;
+  - the "Post a quest" form (party and Claude/Codex per member);
+  - the quest board;
+  - restyled question, permission, approval and infirmary panels;
+  - speech bubbles drawn as 2D panels over the characters.
+- **Director:** rewritten for the hall → forest → telepathy / permission / victory / infirmary loop.
+  - It applies quest states that arrive mid-transition.
+  - It adopts a quest that is already running when the game starts.
+- **Voices:** the system text-to-speech (no downloads), with one voice per character.
+- **Terminal mode:** `guildmaster --terminal`, a messenger-style chat.
+- **FAKE gates:** FAKE mode can now demo the failure and permission gates.
+- **Recordings:** MOCK recordings must be re-recorded (`tools/record_session.py`); until then the fidelity test is
+  skipped.
+- **Removed:** the old browser UI.
+
 ## Unreleased — Godot 3D client
 
 ### Graphics rebuild (after milestone 8)

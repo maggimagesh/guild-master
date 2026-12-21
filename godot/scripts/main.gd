@@ -86,6 +86,10 @@ func _ready() -> void:
 	if mock:
 		var dir := sessions_dir()
 		var manifest: Array = JSON.parse_string(FileAccess.get_file_as_string(dir + "sessions.json"))
+		manifest = manifest.filter(func(m): return FileAccess.file_exists(dir + m.file + ".events.jsonl"))
+		if manifest.is_empty():   # recordings are made with tools/record_session.py (real LLM runs)
+			print("MOCK: no recorded sessions in " + dir)
+			director.ui.toast.call_deferred("MOCK: no recorded sessions yet (tools/record_session.py)")
 		director.load_mock(manifest)
 		if "--fidelity" in OS.get_cmdline_user_args(): _fidelity(manifest)
 		for m in manifest: raw.add_raw_source(dir + m.file + ".raw.jsonl")
@@ -194,7 +198,9 @@ func _process(dt: float) -> void:
 	Clock.t += dt
 	if OS.get_environment("GUILD_FPS_LOG") == "1" and int(clock * 10) % 20 == 0 and int((clock - dt) * 10) % 20 != 0:
 		printerr("[fps] %d  clock %.1f  frame %.0f ms" % [Engine.get_frames_per_second(), clock, dt * 1000])
-	if acts.size() and clock >= acts[0][1]:
+	# a scripted step runs at its time, once the panel it answers is really open (tests the real request path)
+	var needs := {"answer": "question", "instruct": "report", "approve": "approval", "reject": "approval", "allow": "permission"}
+	if acts.size() and clock >= acts[0][1] and director.ui.gate == needs.get(acts[0][0], director.ui.gate):
 		var ac: Array = acts.pop_front()
 		var ui := director.ui
 		match ac[0]:

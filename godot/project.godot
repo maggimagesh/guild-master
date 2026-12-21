@@ -12,6 +12,8 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 [audio]
 
+general/text_to_speech=true
+
 buses/default_bus_layout=""
 
 [display]

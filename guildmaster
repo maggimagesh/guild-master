@@ -1,34 +1,21 @@
 #!/usr/bin/env bash
-# guildmaster — open the Guild Hall for the folder you're in.
-# Starts the Guild server in the background if it isn't running, then opens the browser with this folder
-# pre-selected as the quest's repository. Claude and Codex work on a git worktree of it, never your branch directly.
+# guildmaster — open the Guild for the folder you're in (git optional).
+#   guildmaster                 the 3D game (party chat on the right) for this folder
+#   guildmaster ~/code/app      … for another folder
+#   guildmaster --terminal      messenger-style party chat in this terminal, no game window
+#   guildmaster --mock          replay recorded sessions; any other option goes to run.sh (see ./run.sh)
+# The Guild server starts in the background if it isn't running. Install: ln -s "$PWD/guildmaster" ~/.local/bin/
 set -euo pipefail
 GUILD_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-PORT="${GUILD_PORT:-7420}"
-URL="http://localhost:$PORT"
-LOG="${GUILD_DATA:-$HOME/.local/share/guild}/server.log"
-up() { curl -s --noproxy '*' -m 2 -o /dev/null "$URL/api/agents"; }
-
-# The folder to work on: the git repo containing the current directory (or the one given as an argument).
-TARGET="$(cd "${1:-$PWD}" && pwd)"
-if REPO="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)"; then
-  git -C "$REPO" rev-parse --verify -q HEAD >/dev/null || { echo "guildmaster: $REPO has no commits yet — make a first commit so the party can branch from it."; exit 1; }
-else
-  read -r -p "guildmaster: $TARGET is not a git repository. Initialise one here? [y/N] " a
-  [[ "$a" =~ ^[Yy] ]] || exit 1
-  git -C "$TARGET" init -q && git -C "$TARGET" add -A && git -C "$TARGET" -c user.name=Guild -c user.email=guild@localhost commit -qm "Initial commit (guildmaster)" --allow-empty
-  REPO="$TARGET"
-fi
-
-if ! up; then
-  mkdir -p "$(dirname "$LOG")"
-  echo "guildmaster: lighting the hearth (starting the Guild server on port $PORT)…"
-  (cd "$GUILD_HOME" && GUILD_PORT="$PORT" setsid nohup python3 guild.py >>"$LOG" 2>&1 &)
-  for _ in $(seq 1 40); do up && break; sleep 0.25; done
-  up || { echo "guildmaster: the server didn't start — see $LOG"; exit 1; }
-fi
-
-enc="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$REPO")"
-echo "guildmaster: the Guild Hall is open for $REPO"
-echo "             $URL/?repo=$enc"
-( xdg-open "$URL/?repo=$enc" >/dev/null 2>&1 || sensible-browser "$URL/?repo=$enc" >/dev/null 2>&1 || true ) &
+TARGET=$PWD
+ARGS=()
+for a in "$@"; do
+  case "$a" in
+    -h|--help) sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) ARGS+=("$a") ;;
+    *) TARGET=$a ;;
+  esac
+done
+TARGET="$(cd "$TARGET" 2>/dev/null && pwd)" || { echo "guildmaster: no such folder: $TARGET"; exit 1; }
+echo "guildmaster: the Guild Hall is open for $TARGET"
+GUILD_REPO="$TARGET" exec "$GUILD_HOME/run.sh" "${ARGS[@]+"${ARGS[@]}"}"
